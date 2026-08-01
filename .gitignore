@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Node
+node_modules/
+frontend/dist/
+.pnpm-store/
+
+# Environment
+.env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Local release workspace (never publish)
+.release/
+
+# Local automation and submission helpers (kept outside the public repo by release.ps1)
+# These files remain available locally but are omitted from the staged public source.
