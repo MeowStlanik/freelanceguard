@@ -13,7 +13,6 @@ export const NETWORK_NAME = "testnetBradbury";
 export const IS_CONTRACT_CONFIGURED = !/^0x0{40}$/i.test(CONTRACT_ADDRESS);
 
 const readClient = createClient({ chain: testnetBradbury }) as any;
-const MESSAGE_FEE_METHODS = new Set(["finalize", "client_accept", "refund_expired"]);
 
 function requireProvider(): EthereumProvider {
   if (!window.ethereum) {
@@ -28,6 +27,46 @@ function writeClient(account: HexAddress) {
     account,
     provider: requireProvider(),
   }) as any;
+}
+
+function providerErrorMessage(error: unknown): string {
+  const seen = new Set<unknown>();
+
+  function visit(value: unknown): string | undefined {
+    if (value == null || seen.has(value)) return undefined;
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value !== "object") return undefined;
+
+    seen.add(value);
+    const record = value as Record<string, unknown>;
+    const keys = ["shortMessage", "message", "details", "reason"];
+    for (const key of keys) {
+      const candidate = visit(record[key]);
+      if (candidate) return candidate;
+    }
+
+    const nestedKeys = ["data", "cause", "error"];
+    for (const key of nestedKeys) {
+      const candidate = visit(record[key]);
+      if (candidate) return candidate;
+    }
+    return undefined;
+  }
+
+  return visit(error) ?? "The wallet or GenLayer RPC rejected the transaction.";
+}
+
+async function assertActiveWallet(account: HexAddress): Promise<void> {
+  const provider = requireProvider();
+  const accounts = (await provider.request({ method: "eth_accounts" })) as string[];
+  const active = accounts[0];
+
+  if (!active) throw new Error("MetaMask is not connected.");
+  if (active.toLowerCase() !== account.toLowerCase()) {
+    throw new Error(
+      `MetaMask account changed. Expected ${account}, but the active account is ${active}. Reconnect the wallet.`,
+    );
+  }
 }
 
 export async function connectWallet(): Promise<HexAddress> {
@@ -145,52 +184,42 @@ async function sendWrite(
   value = 0n,
 ): Promise<string> {
   ensureContract();
-  const client = writeClient(account);
-  await client.connect(NETWORK_NAME);
 
-  const request = {
-    account,
-    address: CONTRACT_ADDRESS,
-    functionName,
-    args,
-    value,
-  };
-
-  let fees: Record<string, unknown> | undefined;
   try {
-    const recommended = await client.estimateTransactionFeesForWrite(request);
-    fees = {
-      distribution: recommended.distribution,
-      messageAllocations: recommended.messageAllocations,
-      feeValue: recommended.feeValue,
-    };
-  } catch (error) {
-    if (MESSAGE_FEE_METHODS.has(functionName)) {
+    await assertActiveWallet(account);
+
+    const client = writeClient(account);
+    await client.connect(NETWORK_NAME);
+
+    // Keep the write request aligned with the documented browser-wallet API.
+    // The signer account already belongs to the client, so do not override it
+    // in writeContract and do not inject undocumented custom fee fields.
+    const hash = (await client.writeContract({
+      address: CONTRACT_ADDRESS,
+      functionName,
+      args,
+      value,
+    })) as string;
+
+    const receipt = await readClient.waitForTransactionReceipt({
+      hash,
+      status: TransactionStatus.ACCEPTED,
+      fullTransaction: false,
+    });
+
+    const execution = receipt?.txExecutionResultName;
+    if (
+      execution === ExecutionResult.FINISHED_WITH_ERROR ||
+      execution === "FINISHED_WITH_ERROR"
+    ) {
       throw new Error(
-        `Fee simulation failed for ${functionName}. This method emits a funded transfer and should not be submitted without message-fee allocation. ${error instanceof Error ? error.message : ""}`.trim(),
+        `Transaction ${hash} reached consensus but contract execution failed. Open the transaction in Bradbury Explorer for the execution error.`,
       );
     }
+    return hash;
+  } catch (error) {
+    throw new Error(providerErrorMessage(error));
   }
-
-  const hash = (await client.writeContract({
-    ...request,
-    ...(fees ? { fees } : {}),
-  })) as string;
-
-  const receipt = await readClient.waitForTransactionReceipt({
-    hash,
-    status: TransactionStatus.ACCEPTED,
-    fullTransaction: false,
-  });
-
-  const execution = receipt?.txExecutionResultName;
-  if (
-    execution === ExecutionResult.FINISHED_WITH_ERROR ||
-    execution === "FINISHED_WITH_ERROR"
-  ) {
-    throw new Error(`Transaction ${hash} reached consensus but contract execution failed.`);
-  }
-  return hash;
 }
 
 function ensureContract(): void {
