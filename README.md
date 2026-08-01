@@ -63,15 +63,15 @@ This keeps consensus meaningful without requiring heterogeneous models to produc
 ## State model
 
 ```text
-OPEN в”Ђв”Ђsubmit_workв”Ђв”Ђв–¶ SUBMITTED в”Ђв”Ђresolveв”Ђв”Ђв–¶ RESOLVED
-  в”‚                       в”‚                     в”‚
-  в”‚                       в””в”Ђв”Ђunclearв”Ђв”Ђв–¶ NEEDS_REVIEW
-  в”‚                                         в”‚   в”‚
-  в”‚                                  retry resolve  resubmit before deadline
-  в”‚                                         в”‚   в”‚
-  в””в”Ђв”Ђdeadlineв”Ђв”Ђв–¶ REFUNDED                   в””в”Ђв”Ђв”Ђв”
+OPEN --submit_work--> SUBMITTED --resolve--> RESOLVED
+  |                         |
+  |                         +--unclear--> NEEDS_REVIEW
+  |                                           |       |
+  |                                     retry resolve  resubmit before deadline
+  |                                           |       |
+  +--deadline--> REFUNDED                     +-------+
 
-RESOLVED в”Ђв”Ђdispute onceв”Ђв”Ђв–¶ RESOLVED в”Ђв”Ђchallenge expiresв”Ђв”Ђв–¶ SETTLED
+RESOLVED --dispute once--> RESOLVED --challenge expires--> SETTLED
 ```
 
 Refund rules:
