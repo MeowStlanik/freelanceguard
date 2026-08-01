@@ -14,11 +14,88 @@ export const IS_CONTRACT_CONFIGURED = !/^0x0{40}$/i.test(CONTRACT_ADDRESS);
 
 const readClient = createClient({ chain: testnetBradbury }) as any;
 
-function requireProvider(): EthereumProvider {
+const BRADBURY_CHAIN_ID_HEX = "0x107d";
+
+type InjectedProvider = EthereumProvider & {
+  isMetaMask?: boolean;
+  isBraveWallet?: boolean;
+  providers?: InjectedProvider[];
+};
+
+function requireProvider(): InjectedProvider {
   if (!window.ethereum) {
     throw new Error("No injected wallet found. Install MetaMask or a compatible wallet.");
   }
-  return window.ethereum;
+
+  const injected = window.ethereum as InjectedProvider;
+  const candidates =
+    Array.isArray(injected.providers) && injected.providers.length > 0
+      ? injected.providers
+      : [injected];
+
+  // Prefer the actual MetaMask provider when several wallet extensions inject
+  // providers into the same page. Fall back to the first EIP-1193 provider.
+  const selectedProvider =
+    candidates.find(
+      (provider) => provider.isMetaMask === true && provider.isBraveWallet !== true,
+    ) ?? candidates[0];
+
+  if (!selectedProvider) {
+    throw new Error("No injected EIP-1193 wallet provider found.");
+  }
+
+  return selectedProvider;
+}
+
+function providerErrorCode(error: unknown): number | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const record = error as Record<string, unknown>;
+
+  if (typeof record.code === "number") return record.code;
+
+  const nested = record.data;
+  if (nested && typeof nested === "object") {
+    const nestedCode = (nested as Record<string, unknown>).code;
+    if (typeof nestedCode === "number") return nestedCode;
+  }
+
+  return undefined;
+}
+
+async function ensureBradburyNetwork(
+  provider: InjectedProvider = requireProvider(),
+): Promise<void> {
+  const currentChainId = (await provider.request({
+    method: "eth_chainId",
+  })) as string;
+
+  if (currentChainId.toLowerCase() === BRADBURY_CHAIN_ID_HEX) return;
+
+  try {
+    await provider.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: BRADBURY_CHAIN_ID_HEX }],
+    });
+  } catch (error) {
+    if (providerErrorCode(error) !== 4902) throw error;
+
+    await provider.request({
+      method: "wallet_addEthereumChain",
+      params: [
+        {
+          chainId: BRADBURY_CHAIN_ID_HEX,
+          chainName: "GenLayer Bradbury Testnet",
+          nativeCurrency: {
+            name: "GEN",
+            symbol: "GEN",
+            decimals: 18,
+          },
+          rpcUrls: ["https://rpc-bradbury.genlayer.com"],
+          blockExplorerUrls: ["https://explorer-bradbury.genlayer.com"],
+        },
+      ],
+    });
+  }
 }
 
 function writeClient(account: HexAddress) {
@@ -71,17 +148,19 @@ async function assertActiveWallet(account: HexAddress): Promise<void> {
 
 export async function connectWallet(): Promise<HexAddress> {
   const provider = requireProvider();
-  const accounts = (await provider.request({ method: "eth_requestAccounts" })) as string[];
+  const accounts = (await provider.request({
+    method: "eth_requestAccounts",
+  })) as string[];
   const account = accounts[0] as HexAddress | undefined;
   if (!account) throw new Error("The wallet did not return an account.");
 
-  const client = writeClient(account);
-  await client.connect(NETWORK_NAME);
+  await ensureBradburyNetwork(provider);
   return account;
 }
 
 export async function switchToBradbury(account: HexAddress): Promise<void> {
-  await writeClient(account).connect(NETWORK_NAME);
+  await assertActiveWallet(account);
+  await ensureBradburyNetwork();
 }
 
 export async function getConnectedAccounts(): Promise<HexAddress[]> {
@@ -188,8 +267,9 @@ async function sendWrite(
   try {
     await assertActiveWallet(account);
 
+    await ensureBradburyNetwork();
+
     const client = writeClient(account);
-    await client.connect(NETWORK_NAME);
 
     // Keep the write request aligned with the documented browser-wallet API.
     // The signer account already belongs to the client, so do not override it
