@@ -1,12 +1,20 @@
-﻿{
-    "network":  "Testnet Bradbury",
-    "rpc":  "https://rpc-bradbury.genlayer.com",
-    "chainId":  4221,
-    "deployer":  "0xE0743df3aAC45Cc748adB6c5497bB522995dBb9e",
-    "transactionHash":  "0x4cc72a83db1d7d26c59b8b847f77611b685589150e1dda6e8c84befad0e1717b",
-    "contractAddress":  "0x699c8e86C85B75F5e635B8a55d3f3f9f5D11b921",
-    "transactionUrl":  "https://explorer-bradbury.genlayer.com/tx/0x4cc72a83db1d7d26c59b8b847f77611b685589150e1dda6e8c84befad0e1717b",
-    "contractUrl":  "https://explorer-bradbury.genlayer.com/address/0x699c8e86C85B75F5e635B8a55d3f3f9f5D11b921",
-    "deployedAtUtc":  "2026-08-01T21:09:51.4271114Z",
-    "sourceRepository":  "https://github.com/MeowStlanik/freelanceguard"
+{
+    "version": "1.2.0",
+    "network": "Testnet Bradbury",
+    "rpc": "https://rpc-bradbury.genlayer.com",
+    "chainId": 4221,
+    "deployer": "0xE0743df3aAC45Cc748adB6c5497bB522995dBb9e",
+    "transactionHash": "0xc99da2f918555c1cca3d067adfc3b8bd5bddf983c68e1a554e3ff129af11ffef",
+    "contractAddress": "0x3874d0008684918a425920E89A040C8571f01eEC",
+    "transactionUrl": "https://explorer-bradbury.genlayer.com/tx/0xc99da2f918555c1cca3d067adfc3b8bd5bddf983c68e1a554e3ff129af11ffef",
+    "contractUrl": "https://explorer-bradbury.genlayer.com/address/0x3874d0008684918a425920E89A040C8571f01eEC",
+    "consensusKey": "fgc-v2|sources:eq|content-fingerprint:eq|authorship-tag:eq|evidence-truncation:eq|criterion-vector:exact|score:+-8|payout-bucket:eq|reasoning:cites-endorsed-vector",
+    "firstResolveTransaction": "0x7b6f5b4009f6eef850de3ab2a2590cbe4ea921be9295734f7419e5406c57ff83",
+    "deployedAtUtc": "2026-08-03T15:00:00Z",
+    "sourceRepository": "https://github.com/MeowStlanik/freelanceguard",
+    "supersedes": {
+        "version": "1.1.0",
+        "contractAddress": "0x699c8e86C85B75F5e635B8a55d3f3f9f5D11b921",
+        "note": "Incompatible Deal schema and the old bucket-plus-fail-count consensus key."
+    }
 }

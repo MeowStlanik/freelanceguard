@@ -1,7 +1,7 @@
 import { createClient } from "genlayer-js";
 import { testnetBradbury } from "genlayer-js/chains";
 import { ExecutionResult, TransactionStatus } from "genlayer-js/types";
-import type { CreateDealInput, Deal, HexAddress } from "../types";
+import type { CreateDealInput, Deal, HexAddress, WriteResult } from "../types";
 import { normalizeDeal, parseGen, toBigInt } from "./format";
 
 export const CONTRACT_ADDRESS = (
@@ -203,7 +203,7 @@ export async function getDeals(limit = 50): Promise<Deal[]> {
 export async function createDeal(
   account: HexAddress,
   input: CreateDealInput,
-): Promise<string> {
+): Promise<WriteResult> {
   return sendWrite(
     account,
     "create_deal",
@@ -212,18 +212,31 @@ export async function createDeal(
   );
 }
 
+export async function getConsensusKey(): Promise<string> {
+  ensureContract();
+  const value = await readClient.readContract({
+    address: CONTRACT_ADDRESS,
+    functionName: "get_consensus_key",
+    args: [],
+    stateStatus: "accepted",
+  });
+  return String(value ?? "");
+}
+
 export async function submitWork(
   account: HexAddress,
   dealId: bigint,
-  url: string,
-): Promise<string> {
-  return sendWrite(account, "submit_work", [dealId, url]);
+  urls: string[],
+): Promise<WriteResult> {
+  // The contract accepts a newline-separated bundle of up to three public
+  // HTTPS sources and re-parses it deterministically.
+  return sendWrite(account, "submit_work", [dealId, urls.join("\n")]);
 }
 
 export async function resolveDeal(
   account: HexAddress,
   dealId: bigint,
-): Promise<string> {
+): Promise<WriteResult> {
   return sendWrite(account, "resolve", [dealId]);
 }
 
@@ -231,39 +244,47 @@ export async function disputeDeal(
   account: HexAddress,
   dealId: bigint,
   note: string,
-): Promise<string> {
+): Promise<WriteResult> {
   return sendWrite(account, "dispute", [dealId, note]);
 }
 
 export async function finalizeDeal(
   account: HexAddress,
   dealId: bigint,
-): Promise<string> {
+): Promise<WriteResult> {
   return sendWrite(account, "finalize", [dealId]);
 }
 
 export async function clientAccept(
   account: HexAddress,
   dealId: bigint,
-): Promise<string> {
+): Promise<WriteResult> {
   return sendWrite(account, "client_accept", [dealId]);
 }
 
 export async function refundExpired(
   account: HexAddress,
   dealId: bigint,
-): Promise<string> {
+): Promise<WriteResult> {
   return sendWrite(account, "refund_expired", [dealId]);
 }
+
+// Adjudication runs real LLM validators, so a `resolve` can sit in PROPOSING or
+// COMMITTING for several minutes. Waiting 3 minutes covers the common case;
+// beyond that the call reports back as unconfirmed rather than as a failure,
+// because the transaction is still perfectly likely to be accepted.
+const RECEIPT_INTERVAL_MS = 5_000;
+const RECEIPT_RETRIES = 36;
 
 async function sendWrite(
   account: HexAddress,
   functionName: string,
   args: unknown[],
   value = 0n,
-): Promise<string> {
+): Promise<WriteResult> {
   ensureContract();
 
+  let hash: string;
   try {
     await assertActiveWallet(account);
 
@@ -274,32 +295,41 @@ async function sendWrite(
     // Keep the write request aligned with the documented browser-wallet API.
     // The signer account already belongs to the client, so do not override it
     // in writeContract and do not inject undocumented custom fee fields.
-    const hash = (await client.writeContract({
+    hash = (await client.writeContract({
       address: CONTRACT_ADDRESS,
       functionName,
       args,
       value,
     })) as string;
-
-    const receipt = await readClient.waitForTransactionReceipt({
-      hash,
-      status: TransactionStatus.ACCEPTED,
-      fullTransaction: false,
-    });
-
-    const execution = receipt?.txExecutionResultName;
-    if (
-      execution === ExecutionResult.FINISHED_WITH_ERROR ||
-      execution === "FINISHED_WITH_ERROR"
-    ) {
-      throw new Error(
-        `Transaction ${hash} reached consensus but contract execution failed. Open the transaction in Bradbury Explorer for the execution error.`,
-      );
-    }
-    return hash;
   } catch (error) {
     throw new Error(providerErrorMessage(error));
   }
+
+  let receipt: { txExecutionResultName?: string } | undefined;
+  try {
+    receipt = await readClient.waitForTransactionReceipt({
+      hash,
+      status: TransactionStatus.ACCEPTED,
+      fullTransaction: false,
+      interval: RECEIPT_INTERVAL_MS,
+      retries: RECEIPT_RETRIES,
+    });
+  } catch {
+    // The wallet accepted the transaction and the network is still working on
+    // it. Reporting a failure here would contradict what lands on chain.
+    return { hash, confirmed: false };
+  }
+
+  const execution = receipt?.txExecutionResultName;
+  if (
+    execution === ExecutionResult.FINISHED_WITH_ERROR ||
+    execution === "FINISHED_WITH_ERROR"
+  ) {
+    throw new Error(
+      `Transaction ${hash} reached consensus but contract execution failed. Open the transaction in Bradbury Explorer for the execution error.`,
+    );
+  }
+  return { hash, confirmed: true };
 }
 
 function ensureContract(): void {

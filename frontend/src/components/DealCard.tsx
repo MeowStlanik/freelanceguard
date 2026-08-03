@@ -7,7 +7,8 @@ interface DealCardProps {
 }
 
 export function DealCard({ deal, onOpen }: DealCardProps) {
-  const outcomePercent = Number(deal.finalPayoutPercent || deal.initialPayoutPercent);
+  const outcomePercent = Number(deal.finalPayoutPercent || deal.initial.payoutPercent);
+  const sourceCount = deal.submissionUrls.length;
   const isResolved = deal.status === "RESOLVED" || deal.settled;
   const isInReview = ["SUBMITTED", "NEEDS_REVIEW"].includes(deal.status);
 
@@ -45,7 +46,11 @@ export function DealCard({ deal, onOpen }: DealCardProps) {
         </div>
       </div>
       <div className="deal-card-footer">
-        <span>{deal.submissionUrl ? "Evidence submitted" : `Created ${formatDate(deal.createdAt)}`}</span>
+        <span>
+          {sourceCount > 0
+            ? `${sourceCount} evidence source${sourceCount > 1 ? "s" : ""} submitted`
+            : `Created ${formatDate(deal.createdAt)}`}
+        </span>
         <span className="open-arrow">↗</span>
       </div>
     </button>

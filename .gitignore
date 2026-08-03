@@ -31,3 +31,6 @@ Thumbs.db
 
 # Local automation and submission helpers (kept outside the public repo by release.ps1)
 # These files remain available locally but are omitted from the staged public source.
+
+# Vercel local project metadata
+.vercel/

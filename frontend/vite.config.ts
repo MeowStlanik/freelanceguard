@@ -4,9 +4,15 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   server: {
-    port: 5173,
+    // Port 3000 with host binding so the dev server is reachable from a
+    // container or Codespaces port forward, not only from localhost.
+    port: 3000,
+    host: true,
+    strictPort: true,
   },
   preview: {
-    port: 4173,
+    port: 3000,
+    host: true,
+    strictPort: true,
   },
 });

@@ -1,4 +1,4 @@
-import type { Deal, HexAddress } from "../types";
+import type { Deal, HexAddress, Review } from "../types";
 
 const GEN_DECIMALS = 18n;
 const GEN_BASE = 10n ** GEN_DECIMALS;
@@ -6,6 +6,12 @@ const GEN_BASE = 10n ** GEN_DECIMALS;
 export function shortenAddress(address?: string, size = 4): string {
   if (!address) return "Not connected";
   return `${address.slice(0, 2 + size)}…${address.slice(-size)}`;
+}
+
+export function shortenDigest(value?: string, size = 8): string {
+  if (!value) return "—";
+  if (value.length <= size * 2 + 1) return value;
+  return `${value.slice(0, size)}…${value.slice(-size)}`;
 }
 
 export function parseGen(value: string): bigint {
@@ -71,14 +77,104 @@ export function toBigInt(value: unknown): bigint {
   return 0n;
 }
 
-export function normalizeDeal(id: bigint, raw: Record<string, unknown> | Map<string, unknown>): Deal {
-  const source: Record<string, unknown> = raw instanceof Map ? Object.fromEntries(raw) : raw;
-  const pick = (...keys: string[]) => {
+export function splitLines(value: unknown): string[] {
+  return String(value ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/** The contract stores the criterion vector as `C1:PASS|C2:FAIL`. */
+export function parseVector(vector: string): { id: string; state: string }[] {
+  if (!vector || vector === "SOURCE:UNKNOWN") return [];
+  return vector
+    .split("|")
+    .map((entry) => {
+      const [id = "?", state = "UNKNOWN"] = entry.split(":");
+      return { id, state };
+    })
+    .filter((entry) => entry.id !== "?");
+}
+
+/** Splits the on-chain narrative into the contract-derived citation and the model text. */
+export function splitReasoning(reasoning: string): { citation: string; narrative: string } {
+  const match = /^\[(.*?)\]\s*/.exec(reasoning ?? "");
+  if (!match) return { citation: "", narrative: reasoning ?? "" };
+  return {
+    citation: match[1] ?? "",
+    narrative: (reasoning ?? "").slice(match[0].length),
+  };
+}
+
+type RawRecord = Record<string, unknown>;
+
+function toRecord(raw: unknown): RawRecord {
+  if (raw instanceof Map) return Object.fromEntries(raw);
+  if (raw && typeof raw === "object") return raw as RawRecord;
+  return {};
+}
+
+function picker(source: RawRecord) {
+  return (...keys: string[]) => {
     for (const key of keys) {
       if (key in source) return source[key];
     }
     return undefined;
   };
+}
+
+export const EMPTY_REVIEW: Review = {
+  phase: "",
+  verdict: "",
+  payoutPercent: 0n,
+  score: 0n,
+  criterionVector: "",
+  failCount: 0n,
+  unknownCount: 0n,
+  reasoning: "",
+  sources: [],
+  evidenceFingerprint: "",
+  evidenceDigest: "",
+  evidenceDigestLabel: "",
+  evidenceChars: 0n,
+  evidenceTruncated: false,
+  authorshipBound: false,
+  consensusKey: "",
+  decidedAt: 0n,
+};
+
+export function normalizeReview(raw: unknown): Review {
+  const source = toRecord(raw);
+  const pick = picker(source);
+
+  return {
+    phase: String(pick("phase") ?? ""),
+    verdict: String(pick("verdict") ?? ""),
+    payoutPercent: toBigInt(pick("payout_percent", "payoutPercent")),
+    score: toBigInt(pick("score")),
+    criterionVector: String(pick("criterion_vector", "criterionVector") ?? ""),
+    failCount: toBigInt(pick("fail_count", "failCount")),
+    unknownCount: toBigInt(pick("unknown_count", "unknownCount")),
+    reasoning: String(pick("reasoning") ?? ""),
+    sources: splitLines(pick("sources")),
+    evidenceFingerprint: String(
+      pick("evidence_fingerprint", "evidenceFingerprint") ?? "",
+    ),
+    evidenceDigest: String(pick("evidence_digest", "evidenceDigest") ?? ""),
+    evidenceDigestLabel: String(
+      pick("evidence_digest_label", "evidenceDigestLabel") ?? "",
+    ),
+    evidenceChars: toBigInt(pick("evidence_chars", "evidenceChars")),
+    evidenceTruncated: Boolean(pick("evidence_truncated", "evidenceTruncated")),
+    authorshipBound: Boolean(pick("authorship_bound", "authorshipBound")),
+    consensusKey: String(pick("consensus_key", "consensusKey") ?? ""),
+    decidedAt: toBigInt(pick("decided_at", "decidedAt")),
+  };
+}
+
+export function normalizeDeal(id: bigint, raw: unknown): Deal {
+  const source = toRecord(raw);
+  const pick = picker(source);
 
   return {
     id,
@@ -86,7 +182,9 @@ export function normalizeDeal(id: bigint, raw: Record<string, unknown> | Map<str
     freelancer: asAddress(pick("freelancer")),
     title: String(pick("title") ?? "Untitled deal"),
     specText: String(pick("spec_text", "specText") ?? ""),
-    submissionUrl: String(pick("submission_url", "submissionUrl") ?? ""),
+    specDigest: String(pick("spec_digest", "specDigest") ?? ""),
+    proofTag: String(pick("proof_tag", "proofTag") ?? ""),
+    submissionUrls: splitLines(pick("submission_urls", "submissionUrls")),
     status: String(pick("status") ?? "OPEN"),
     amount: toBigInt(pick("amount")),
     createdAt: toBigInt(pick("created_at", "createdAt")),
@@ -98,30 +196,10 @@ export function normalizeDeal(id: bigint, raw: Record<string, unknown> | Map<str
     challengeUntil: toBigInt(pick("challenge_until", "challengeUntil")),
     disputed: Boolean(pick("disputed")),
     disputeNote: String(pick("dispute_note", "disputeNote") ?? ""),
-    initialVerdict: String(pick("initial_verdict", "initialVerdict") ?? ""),
-    initialPayoutPercent: toBigInt(
-      pick("initial_payout_percent", "initialPayoutPercent"),
-    ),
-    initialScore: toBigInt(pick("initial_score", "initialScore")),
-    initialCriterionVector: String(
-      pick("initial_criterion_vector", "initialCriterionVector") ?? "",
-    ),
-    initialReasoning: String(
-      pick("initial_reasoning", "initialReasoning") ?? "",
-    ),
-    appealVerdict: String(pick("appeal_verdict", "appealVerdict") ?? ""),
-    appealPayoutPercent: toBigInt(
-      pick("appeal_payout_percent", "appealPayoutPercent"),
-    ),
-    appealScore: toBigInt(pick("appeal_score", "appealScore")),
-    appealCriterionVector: String(
-      pick("appeal_criterion_vector", "appealCriterionVector") ?? "",
-    ),
-    appealReasoning: String(pick("appeal_reasoning", "appealReasoning") ?? ""),
+    initial: normalizeReview(pick("initial")),
+    appeal: normalizeReview(pick("appeal")),
     finalVerdict: String(pick("final_verdict", "finalVerdict") ?? ""),
-    finalPayoutPercent: toBigInt(
-      pick("final_payout_percent", "finalPayoutPercent"),
-    ),
+    finalPayoutPercent: toBigInt(pick("final_payout_percent", "finalPayoutPercent")),
     settled: Boolean(pick("settled")),
   };
 }

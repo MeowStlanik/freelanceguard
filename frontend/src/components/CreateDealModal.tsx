@@ -119,7 +119,13 @@ export function CreateDealModal({
               <div><span>50–74</span><b>50%</b></div>
               <div><span>25–49</span><b>25%</b></div>
               <div><span>Below 25</span><b>Refund</b></div>
+              <div><span>Evidence truncated or unbound</span><b>Capped</b></div>
             </div>
+            <p className="field-help">
+              After creation the contract issues a per-deal authorship token. The
+              freelancer must publish it inside the delivered artifact, otherwise every
+              review returns <b>Needs review</b> and no funds move.
+            </p>
             {error && <div className="form-error">{error}</div>}
             <div className="modal-actions">
               <button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>

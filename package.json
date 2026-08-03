@@ -1,20 +1,20 @@
 {
-  "name": "freelanceguard",
-  "version": "1.1.0",
-  "private": true,
-  "type": "module",
-  "packageManager": "pnpm@11.18.0",
-  "scripts": {
-    "dev": "pnpm --dir frontend dev",
-    "build": "pnpm --dir frontend build",
-    "preview": "pnpm --dir frontend preview",
-    "typecheck": "pnpm --dir frontend typecheck",
-    "test:contract": "python tests/run_tests.py",
-    "check": "python tests/run_tests.py && pnpm typecheck && pnpm build"
-  },
-  "description": "GenLayer-native freelance escrow with retryable validator consensus, protected submissions, deterministic partial payouts, and transparent appeals.",
-  "engines": {
-    "node": ">=22",
-    "pnpm": ">=11"
-  }
+    "name":  "freelanceguard",
+    "version":  "1.2.0",
+    "private":  true,
+    "type":  "module",
+    "packageManager":  "pnpm@11.18.0",
+    "scripts":  {
+                    "dev":  "pnpm --dir frontend dev",
+                    "build":  "pnpm --dir frontend build",
+                    "preview":  "pnpm --dir frontend preview",
+                    "typecheck":  "pnpm --dir frontend typecheck",
+                    "test:contract":  "python tests/run_tests.py",
+                    "check":  "python tests/run_tests.py \u0026\u0026 pnpm typecheck \u0026\u0026 pnpm build"
+                },
+    "description":  "GenLayer-native freelance escrow with retryable validator consensus, protected submissions, deterministic partial payouts, and transparent appeals.",
+    "engines":  {
+                    "node":  "\u003e=22",
+                    "pnpm":  "\u003e=11"
+                }
 }
